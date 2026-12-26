@@ -50,8 +50,8 @@ h2{font-size:clamp(26px,4.6vw,38px)}
 .ago{font:400 24px/1.1 "Do Hyeon",sans-serif;color:var(--redtx)}.ago small{display:block;font:14px/1.4 "IBM Plex Sans KR",sans-serif;color:var(--dim)}
 .nm{font-weight:600;font-size:20px;line-height:1.3}.ad{color:var(--dim);font-size:16px}
 .tip{font-size:16px;margin-top:2px}.go{display:flex;gap:8px}.go a{display:inline-flex;align-items:center;min-height:46px;padding:6px 14px;border-radius:10px;border:1.5px solid var(--line);color:inherit;text-decoration:none;font-weight:600;white-space:nowrap}
-.go a.map{background:var(--sun);border-color:var(--sun);color:#231c1a}
-@media(max-width:620px){#list li{grid-template-columns:72px minmax(0,1fr)}.go{grid-column:2;margin-top:6px;flex-wrap:wrap}}
+.go .call{font-weight:600}.go{flex-wrap:wrap;justify-content:flex-end}.tel{grid-column:2/-1;font-size:17px}.tel:empty{display:none}.tel a{display:inline-block;padding:6px 0;font-weight:600;font-size:21px;color:var(--redtx)}.go a.map,.go .call{background:var(--sun);border-color:var(--sun);color:#231c1a}
+@media(max-width:620px){#list li{grid-template-columns:72px minmax(0,1fr)}.go{grid-column:1/-1;margin-top:6px;justify-content:flex-start}.tel{grid-column:1/-1}}
 #more{width:100%;margin-top:16px}
 </style>
 <section class="head" aria-live="polite"><h2 id="ttl">불러오는 중이에요</h2><p id="note"></p><p id="warn" hidden></p></section>
@@ -59,6 +59,11 @@ h2{font-size:clamp(26px,4.6vw,38px)}
 <footer>자료: 행정안전부 인허가 정보(공공데이터포털). 이틀 전 내용까지 나오고, 실제 문 연 날과 다를 수 있어요.</footer>
 <style>footer{margin:36px 0 48px;color:var(--dim);font-size:15px}</style>
 </main>
+<script>
+/* 카카오 JavaScript 키를 따옴표 사이에 넣으면 전화번호가 페이지에 바로 떠요.
+   이 키는 등록한 홈페이지 주소에서만 작동하는 공개용 키예요. (정부 인증키는 여기에 넣지 마세요) */
+const KAKAO_KEY = '';
+</script>
 <script>
 {
 const $=i=>document.getElementById(i),PAGE=60;
@@ -91,9 +96,26 @@ const kindOf=(sec,type,name)=>{
 const S={sido:'대구',gu:'동구',kind:'전체',days:14,q:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('pick')||'{}'))}catch{}
 if(!SIDO.includes(S.sido))S.sido='대구';
-let data=null,rows=null,show=PAGE,err='';
+let shown=[],data=null,rows=null,show=PAGE,err='';
 const opts=(el,arr,cur,lab)=>{el.innerHTML=arr.map(x=>`<button type="button" data-v="${esc(x)}" aria-pressed="${x==cur}">${esc(lab?lab(x):x)}</button>`).join('')};
 
+const find=r=>[r.s,r.g,r.o||(r.a.match(/\(([^,)\s]+[동읍면가리])/)||[])[1]||'',r.n].filter(Boolean).join(' ');
+const plain=t=>String(t).toLowerCase().replace(/\([^)]*\)|주식회사|[^0-9a-z가-힣]/g,'');
+let sdk;
+const kakaoMap=()=>sdk??=new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey='+encodeURIComponent(KAKAO_KEY);e.onload=()=>window.kakao?.maps?.load?kakao.maps.load(ok):no();e.onerror=no;document.head.append(e)}).catch(e=>{sdk=null;throw e});
+const ask=q=>new Promise((ok,no)=>new kakao.maps.services.Places().keywordSearch(q,(d,st)=>{const S=kakao.maps.services.Status;st===S.OK?ok(d):st===S.ZERO_RESULT?ok([]):no()}));
+async function phone(r,box){
+  const say=(t,href,lab)=>{box.textContent=t;if(href){const a=document.createElement('a');a.href=href;a.textContent=lab;if(!href.startsWith('tel:')){a.target='_blank';a.rel='noopener'}box.append(' ',a)}};
+  say('찾는 중이에요');
+  try{await kakaoMap();const me=plain(r.n);
+    const ok=x=>{const n=plain(x.place_name),a=x.road_address_name+' '+x.address_name;return a.includes(r.g)&&n&&(n.includes(me)||me.includes(n))};
+    let hit;for(const q of [find(r),`${r.s} ${r.g} ${r.n}`]){hit=(await ask(q)).filter(ok);if(hit.length)break}
+    const h=hit.find(x=>x.phone)||hit[0],num=h?.phone.replace(/[^\d-]/g,'');
+    if(num)say(`${h.place_name}`,'tel:'+num,h.phone);
+    else if(h)say('지도에는 있지만 전화번호를 아직 안 올린 가게예요.');
+    else say('아직 카카오맵에 없는 가게예요. 직접 가보거나 며칠 뒤 다시 눌러보세요.')}
+  catch{say('지금은 찾을 수 없어요. 옆의 네이버 버튼을 눌러보세요.')}}
+$('list').addEventListener('click',e=>{const b=e.target.closest('.call');if(b)phone(shown[+b.dataset.i],b.closest('li').querySelector('.tel'))});
 function draw(){
   const all=rows||[],from=ymd(back(S.days)),q=S.q.trim().replace(/\s+/g,' ').toLowerCase();
   const gus=['전체',...new Set([...(GU[S.sido]||[]),...all.map(r=>r.g).filter(Boolean).sort((a,b)=>a.localeCompare(b,'ko'))])];
@@ -112,8 +134,8 @@ function draw(){
   $('note').textContent=secs.length?`영업 허가를 받은 날짜 기준이에요. ${md(data.updated)}에 확인했어요. 자료: ${secs.map(x=>x[0]).join(', ')}`:'';
   if(err){$('ttl').textContent='자료를 아직 못 불러왔어요';tell(err)}else if(old&&ago(old)>4)tell(`자동 갱신이 ${ago(old)}일째 멈춰 있어요. 만든 사람에게 알려주세요.`);
   else if(!out.length)tell('기간을 한 달로 늘리거나 구·군을 “전체”로 바꿔보세요.');
-  $('list').innerHTML=out.slice(0,show).map(r=>{const n=ago(r.d),tel=r.p.replace(/[^\d-]/g,'');
-    return`<li><div class="ago">${n<1?'오늘':n+'일 전'}<small>${md(r.d)}</small></div><div><div class="nm">${esc(r.n)}</div><div class="ad">${esc(r.a)}${r.o?` (${esc(r.o)})`:''}<br>${esc(r.t&&r.t!==r.k?`${r.k}, ${r.t}`:r.k)}</div>${TIP[r.k]?`<div class="tip">권할 제품: ${TIP[r.k]}</div>`:''}</div><div class="go">${tel.length>7?`<a href="tel:${tel}">${esc(r.p)}</a>`:''}<a class="map" target="_blank" rel="noopener" href="https://map.naver.com/p/search/${encodeURIComponent(r.a.replace(/[,(].*$/,''))}">지도</a></div></li>`}).join('');
+  $('list').innerHTML=(shown=out.slice(0,show)).map((r,i)=>{const n=ago(r.d),tel=r.p.replace(/[^\d-]/g,'');
+    return`<li><div class="ago">${n<1?'오늘':n+'일 전'}<small>${md(r.d)}</small></div><div><div class="nm">${esc(r.n)}</div><div class="ad">${esc(r.a)}${r.o?` (${esc(r.o)})`:''}<br>${esc(r.t&&r.t!==r.k?`${r.k}, ${r.t}`:r.k)}</div>${TIP[r.k]?`<div class="tip">권할 제품: ${TIP[r.k]}</div>`:''}</div><div class="go">${tel.length>7?`<a href="tel:${tel}">${esc(r.p)}</a>`:''}${KAKAO_KEY?`<button type="button" class="call" data-i="${i}">전화번호 보기</button>`:''}<a class="${KAKAO_KEY?'':'map'}" target="_blank" rel="noopener" href="https://map.naver.com/p/search/${encodeURIComponent(find(r))}">${KAKAO_KEY?'네이버':'전화번호 찾기'}</a><a target="_blank" rel="noopener" href="https://m.map.kakao.com/actions/searchView?q=${encodeURIComponent(r.s+' '+r.n)}">카카오맵</a><a target="_blank" rel="noopener" href="https://map.naver.com/p/search/${encodeURIComponent(r.a.replace(/[,(].*$/,''))}">위치</a></div><div class="tel" role="status"></div></li>`}).join('');
   $('more').hidden=out.length<=show}
 
 function load(){show=PAGE;rows=(data?.all||[]).filter(r=>r.s===S.sido);draw()}
