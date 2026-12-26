@@ -72,7 +72,7 @@ const LONG={경상북:'경북',경상남:'경남',충청북:'충북',충청남:'
 const GU={대구:['동구','중구','서구','남구','북구','수성구','달서구','달성군','군위군']};
 const SEC=['일반음식점','휴게음식점','제과점영업','의원','병원','약국','미용업','이용업','체력단련장업','숙박업','기타','관광숙박업','목욕장업','세탁업','안경업','동물병원','동물미용업','당구장업','골프연습장업','체육도장업','수영장업','무도학원업','노래연습장업','인터넷컴퓨터게임시설제공업','단란주점영업','유흥주점영업','집단급식소','산후조리업','대규모점포','담배소매업','즉석판매제조가공업','학원교습소'];
 /* 업종 묶음: [이름, 자료 업종, 권할 제품]. 제품은 일반적인 제안이다 */
-const GROUP=[['카페',/^$/,'얼음정수기, 공기청정기, 비데'],['음식점',/음식점/,'얼음정수기, 비데, 공기청정기'],['빵집',/제과/,'정수기, 공기청정기'],
+const GROUP=[['카페·간식점',/휴게음식점/,'얼음정수기, 공기청정기, 비데'],['음식점',/음식점/,'얼음정수기, 비데, 공기청정기'],['빵집',/제과/,'정수기, 공기청정기'],
   ['동물병원·미용',/동물/,'공기청정기, 정수기, 제습기'],['산후조리원',/산후조리/,'정수기, 공기청정기, 비데, 침대'],['병원·의원',/의원|병원/,'정수기, 공기청정기, 비데'],['약국',/약국/,'정수기, 공기청정기'],['안경점',/안경/,'정수기, 공기청정기'],
   ['미용실',/미용|이용업/,'정수기, 공기청정기, 비데'],['학원',/^학원/,'정수기, 공기청정기, 비데'],['헬스장·운동',/체력단련|당구|골프|체육도장|수영|무도/,'얼음정수기, 공기청정기, 비데'],
   ['숙박',/숙박/,'침대, 비데, 정수기, 공기청정기'],['목욕탕·세탁소',/목욕|세탁/,'정수기, 비데, 제습기'],['노래방·PC방',/노래|게임/,'얼음정수기, 공기청정기, 비데'],['주점',/주점/,'얼음정수기, 비데, 공기청정기'],
@@ -91,7 +91,7 @@ const region=a=>{const t=(a||'').trim().split(/\s+/),f=t[0]||'';
   let g=t[1]||'';if(/시$/.test(g)&&/구$/.test(t[2]||''))g+=' '+t[2];
   return[s,/[시군구]$/.test(g)?g:'']};
 const kindOf=(sec,type,name)=>{
-  if(/커피|다방|카페|까페|찻집/.test(type)||/음식점/.test(sec)&&/카페|까페|커피|coffee|cafe/i.test(name))return'카페';
+  if(/커피|다방|카페|까페|찻집/.test(type)||/음식점/.test(sec)&&/카페|까페|커피|coffee|cafe/i.test(name))return'카페·간식점';
   return GROUP.find(g=>g[1].test(sec))?.[0]||'기타'};
 const S={sido:'대구',gu:'동구',kind:'전체',days:14,q:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('pick')||'{}'))}catch{}
@@ -109,11 +109,11 @@ async function phone(r,box){
   say('찾는 중이에요');
   try{await kakaoMap();const me=plain(r.n);
     const ok=x=>{const n=plain(x.place_name),a=x.road_address_name+' '+x.address_name;return a.includes(r.g)&&n&&(n.includes(me)||me.includes(n))};
-    let hit;for(const q of [find(r),`${r.s} ${r.g} ${r.n}`]){hit=(await ask(q)).filter(ok);if(hit.length)break}
+    let hit;const nm=r.n.replace(/\([^)]*\)|주식회사/g,' ').trim();for(const q of new Set([find(r),`${r.s} ${r.g} ${nm}`,`${r.s} ${nm}`,nm])){hit=(await ask(q)).filter(ok);if(hit.length)break}
     const h=hit.find(x=>x.phone)||hit[0],num=h?.phone.replace(/[^\d-]/g,'');
     if(num)say(`${h.place_name}`,'tel:'+num,h.phone);
     else if(h)say('지도에는 있지만 전화번호를 아직 안 올린 가게예요.');
-    else say('아직 카카오맵에 없는 가게예요. 직접 가보거나 며칠 뒤 다시 눌러보세요.')}
+    else say('여기서는 못 찾았어요. 네이버나 카카오맵 버튼으로 한 번 더 확인해 보세요. 아직 안 올라온 새 가게일 수도 있어요.')}
   catch{say('지금은 찾을 수 없어요. 옆의 네이버 버튼을 눌러보세요.')}}
 $('list').addEventListener('click',e=>{const b=e.target.closest('.call');if(b)phone(shown[+b.dataset.i],b.closest('li').querySelector('.tel'))});
 function draw(){

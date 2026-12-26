@@ -6,16 +6,23 @@ import urllib.error, urllib.parse, urllib.request
 BASE = os.environ.get("API_BASE", "https://apis.data.go.kr/1741000")
 DAYS = 40
 
-# 업종을 늘릴 때: data.go.kr 에서 활용신청을 하고 여기에 한 줄 더한다.
+# 왼쪽은 업종, 오른쪽은 정부 자료 이름. data.go.kr 에서 활용신청한 업종만 저절로 들어온다.
+# 신청하지 않은 업종은 건너뛰므로 그대로 두어도 된다.
 SERVICES = {
-    "일반음식점": "general_restaurants_v2",
-    "휴게음식점": "rest_cafes_v2",
+    "일반음식점": "general_restaurants",
+    "휴게음식점": "rest_cafes",
+    "의원": "clinics",
+    "병원": "hospitals",
+    "미용업": "beauty_salons",
+    "이용업": "barber_shops",
+    "체력단련장업": "fitness_centers",
+    "숙박업": "lodgings",
 }
 # 개방자치단체코드. 주소로 다시 확인하므로 다른 지역 가게는 섞이지 않는다.
 AREAS = {
     "대구 중구": "3410000", "대구 동구": "3420000", "대구 서구": "3430000", "대구 남구": "3440000",
     "대구 북구": "3450000", "대구 수성구": "3460000", "대구 달서구": "3470000", "대구 달성군": "3480000",
-    "대구 군위군": "5140000", "경북 경산시": "5130000",
+    "대구 군위군": "6270000_ALL", "경북 경산시": "5130000",
 }
 
 
@@ -23,11 +30,15 @@ class ApiError(Exception):
     pass
 
 
+class NotApplied(ApiError):
+    """활용신청을 하지 않았거나 아직 처리 중"""
+
+
 def call(service, code, start, page, key):
     q = urllib.parse.urlencode({
         "serviceKey": key, "pageNo": page, "numOfRows": 100, "returnType": "json",
         "cond[LCPMT_YMD::GTE]": start, "cond[OPN_ATMY_GRP_CD::EQ]": code})
-    req = urllib.request.Request(f"{BASE}/{service}/info_v2?{q}", headers={"User-Agent": "Mozilla/5.0"})
+    req = urllib.request.Request(f"{BASE}/{service}?{q}", headers={"User-Agent": "Mozilla/5.0"})
     why = ""
     for i in range(3):
         try:
@@ -36,7 +47,9 @@ def call(service, code, start, page, key):
             break
         except urllib.error.HTTPError as e:
             why = f"HTTP {e.code} " + re.sub(r"<[^>]+>|\s+", " ", e.read().decode("utf-8", "replace"))[:200]
-            if e.code in (400, 401, 403):
+            if e.code in (401, 403):
+                raise NotApplied(why)
+            if e.code in (400, 404):
                 raise ApiError(why)
         except OSError as e:
             why = f"연결 실패 ({type(e).__name__}: {e})"
@@ -58,6 +71,19 @@ def call(service, code, start, page, key):
     return ([items] if isinstance(items, dict) else items or []), int(body.get("totalCount") or 0)
 
 
+def find_path(name, start, key):
+    """정부 주소가 새 방식(_v2)인지 옛 방식인지 업종마다 달라서 되는 쪽을 찾는다."""
+    err = None
+    for path in (f"{name}_v2/info_v2", f"{name}/info"):
+        try:
+            call(path, "3420000", start, 1, key)
+            return path
+        except ApiError as e:
+            if err is None or isinstance(e, NotApplied):
+                err = e
+    raise err
+
+
 def digits(v):
     return re.sub(r"\D", "", str(v or ""))
 
@@ -67,7 +93,13 @@ def collect(service, start, today, key):
     for area, code in AREAS.items():
         page, got, kept = 1, 0, 0
         while True:
-            items, total = call(service, code, start, page, key)
+            try:
+                items, total = call(service, code, start, page, key)
+            except ApiError as e:
+                if not code.endswith("_ALL"):
+                    raise
+                print(f"  {area}: 못 받음 ({str(e).replace(key, '***')[:120]})")
+                break
             got += len(items)
             for x in items:
                 g = lambda k: str(x.get(k) or "").strip()
@@ -114,8 +146,12 @@ def main():
     for sec, service in SERVICES.items():
         print(sec)
         try:
-            out[sec] = {"checked": today, "rows": collect(service, start, today, key)}
+            out[sec] = {"checked": today, "rows": collect(find_path(service, start, key), start, today, key)}
             ok += 1
+        except NotApplied as e:
+            print(f"::notice::{sec}: 활용신청 전이거나 처리 중이에요. {str(e).replace(key, '***')[:120]}")
+            if sec in data.get("sources", {}):
+                out[sec] = data["sources"][sec]
         except ApiError as e:
             print(f"::warning::{sec} 를 못 받았어요: {str(e).replace(key, '***')}")
             if sec in data.get("sources", {}):
