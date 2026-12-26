@@ -1,0 +1,41 @@
+name: 새 가게 자료 갱신
+
+on:
+  schedule:
+    - cron: "17 20 * * *"   # 매일 한국 시간 새벽 5시 17분
+  workflow_dispatch:         # Run workflow 버튼
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: 정부 자료 받기
+        env:
+          DATA_KEY: ${{ secrets.DATA_KEY }}
+        run: python3 fetch.py
+      - name: 자료 저장
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          git diff --cached --quiet || git commit -m "새 가게 자료 갱신"
+          git push
+      - name: 홈페이지 모으기
+        run: mkdir _site && cp index.html data.json _site/
+      - uses: actions/upload-pages-artifact@v5
+      - id: deploy
+        uses: actions/deploy-pages@v5
